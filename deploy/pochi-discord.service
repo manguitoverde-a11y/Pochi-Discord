@@ -1,0 +1,18 @@
+# ~/.config/systemd/user/pochi-discord.service
+[Unit]
+Description=Pochi on Discord
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+SyslogIdentifier=pochi-discord
+WorkingDirectory=%h/pochi-discord
+ExecStart=%h/pochi-discord/.venv/bin/python -m pochi_discord
+Restart=on-failure
+RestartSec=10
+KillMode=control-group
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target
