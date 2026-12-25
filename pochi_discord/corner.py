@@ -7,6 +7,7 @@ import json
 from dataclasses import asdict, dataclass, field
 
 from .giveaways import safe
+from .moderation import OUTRANKED
 
 KV_KEY = "discord_corner"
 REASON_MAX = 300
@@ -84,7 +85,8 @@ def channel_note() -> str:
             "Your own private thread is below: only you and the moderators can read it. Tell your side there.")
 
 
-def why_not(*, is_self: bool, is_bot: bool, is_admin: bool, above_me: bool, already: bool) -> str | None:
+def why_not(*, is_self: bool, is_bot: bool, is_admin: bool, above_me: bool, already: bool,
+            above_you: bool = False) -> str | None:
     if is_self:
         return "You can't send yourself to the corner."
     if is_bot:
@@ -93,6 +95,8 @@ def why_not(*, is_self: bool, is_bot: bool, is_admin: bool, above_me: bool, alre
         return "Admins can't go to the corner."
     if above_me:
         return "Their role is above mine, so I can't change their roles. Move my role higher first."
+    if above_you:
+        return OUTRANKED
     if already:
         return "They're already in the corner."
     return None

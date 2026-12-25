@@ -114,6 +114,11 @@ class _Client(discord.Client):
         if self.front.guard is not None:
             await self.front.guard.on_edit(before, after)
 
+    async def on_raw_message_edit(self, payload: discord.RawMessageUpdateEvent) -> None:
+        if self.front.guard is not None and payload.cached_message is None and payload.guild_id is not None:
+            await self.front.guard.on_forgotten_edit(self.get_guild(payload.guild_id), payload.channel_id,
+                                                     payload.message_id, payload.data.get("content") or "")
+
     async def on_guild_channel_create(self, channel) -> None:
         if self.front.corner is not None:
             await self.front.corner.on_new_channel(channel)

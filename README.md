@@ -31,6 +31,7 @@ the owner, always privately:
 | `/status` | How she's doing and for how long |
 | `/update` | Gets her newest version from GitHub and restarts if something changed |
 | `/restart` | After turning on a switch on Discord's Bot tab |
+| `/invite` | A link to add her to another server, with the right permissions already ticked |
 
 Her alerts (a missing switch, for example) arrive as DMs to the owner.
 
@@ -39,9 +40,11 @@ Her alerts (a missing switch, for example) arrive as DMs to the owner.
 1. On [Discord's developer page](https://discord.com/developers/applications): **New Application** → **Bot** →
    **Reset Token** (copy it). On the same tab turn on **Message Content Intent** and **Server Members Intent**, then
    **Save Changes**.
-2. **OAuth2 → URL Generator**: tick `bot` and `applications.commands`, then the permissions she needs (Manage
-   Messages, Manage Roles, Manage Threads, Kick, Ban, Moderate Members, Manage Server for the raid guard). Open the
-   link and add her to your server.
+2. **OAuth2 → URL Generator** (only for her first server; after that, use `/invite`): tick `bot` and
+   `applications.commands`, then the permissions she needs: View Channels, Send Messages, Send Messages in Threads,
+   Read Message History, Embed Links, Add Reactions, Mention Everyone (to ping a role in live alerts), Create Public
+   Threads, Create Private Threads, Manage Threads, Manage Channels, Manage Roles, Manage Messages, Kick Members, Ban
+   Members, Timeout Members, and Manage Server (raid guard). Open the link and add her to your server.
 3. On the Raspberry Pi, as a normal user:
 
    ```bash

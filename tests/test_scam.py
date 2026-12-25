@@ -13,6 +13,12 @@ SCAMS = [
     "https://discordapp.gifts/nitro",
     "https://nitro-gift-free.xyz/",
     "free nitro here https://bit.ly/3abc",            # bait text + any link
+    "claim your airdrop https://token.example/x",
+    "free airdrop https://token.example/x",
+    "crypto airdrop is live https://token.example/x",
+    "new tokens! airdrop open https://token.example/x",
+    "free nitro https://youtube.com.evil.example/x",  # only looks like a well-known site
+    "free nitro https://youtu.be/x https://bit.ly/3abc",
 ]
 FINE = [
     "https://discord.com/channels/1/2/3",
@@ -32,6 +38,11 @@ FINE = [
     "https://discordbotlist.com/bots/x",
     "https://discordjs.guide/",
     "https://discordlookup.com/user/1",
+    "https://discard.com/x",                          # a real word, not a typo of discord
+    "https://discord.food/topics/x",                  # community docs
+    "I'll airdrop you the pics https://files.example/x",
+    "free nitro irl lol https://www.youtube.com/watch?v=1",   # talk about nitro + a well-known site
+    "this steam gift was wild https://imgur.com/a/x",
 ]
 
 

@@ -25,6 +25,7 @@ class Git:
             "merge": RunResult(0, "", ""),
             "pip tools": RunResult(0, "Requirement already satisfied: streamlink\n", ""),
             "pip reqs": RunResult(0, "", ""),
+            "show": RunResult(0, "discord.py>=9\n", ""),
         }
         self.answers.update(over)
 
@@ -34,6 +35,7 @@ class Git:
             key = argv[1] if argv[1] not in ("rev-parse",) else f"rev-parse {argv[-1]}"
         elif "-r" in argv:
             key = "pip reqs"
+            self.installed = Path(argv[-1]).read_text()
         else:
             key = "pip tools"
         return self.answers[key]
@@ -51,14 +53,15 @@ async def test_new_code_is_pulled_listed_and_needs_a_restart(tmp_path):
     assert r.commits == ["Pochi learns to say pwease", "Fix reddit"]
     assert ran(g, "merge --ff-only")
     assert ran(g, "streamlink")                     # live alerts use it: refreshed every time
-    assert not ran(g, "-r requirements.txt")         # requirements unchanged: no reinstall
+    assert not ran(g, "requirements.txt")            # requirements unchanged: no reinstall
 
 
 async def test_changed_requirements_are_installed(tmp_path):
     (tmp_path / ".git").mkdir()
     g = Git(diff=RunResult(0, "requirements.txt\npochi/app.py\n", ""))
     r = await self_update(g, tmp_path, PY)
-    assert r.ok and ran(g, "-r requirements.txt")
+    assert r.ok and g.installed == "discord.py>=9\n"   # the new version's list
+    assert ran(g, "show bbb222:requirements.txt")
 
 
 async def test_already_up_to_date_with_same_tools_needs_no_restart(tmp_path):
@@ -116,3 +119,8 @@ def test_long_change_lists_are_cut():
     assert "change 0" in text and "change 29" not in text and "and 20 more" in text
 
 
+async def test_a_failed_package_install_leaves_the_old_code_so_trying_again_really_tries_again(tmp_path):
+    (tmp_path / ".git").mkdir()
+    g = Git(diff=RunResult(0, "requirements.txt\n", ""), **{"pip reqs": RunResult(1, "", "no internet")})
+    r = await self_update(g, tmp_path, PY)
+    assert not r.ok and not ran(g, "merge") and "/update again" in r.message

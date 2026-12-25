@@ -25,28 +25,40 @@ class Partial:
         self.channel, self.mid = channel, mid
 
     async def delete(self):
+        if self.channel.locked:
+            raise discord.Forbidden(type("R", (), {"status": 403, "reason": "x"})(), "no")
         self.channel.deleted.append(self.mid)
 
 
 class Channel:
     def __init__(self, cid):
-        self.id, self.deleted = cid, []
+        self.id, self.deleted, self.locked, self.messages = cid, [], False, {}
 
     def get_partial_message(self, mid):
         return Partial(self, mid)
+
+    async def fetch_message(self, mid):
+        return self.messages[mid]
 
 
 class Guild:
     def __init__(self):
         self.chans = {c: Channel(c) for c in (100, 101, 102)}
+        self.threads, self.members = {200: Channel(200)}, {}
 
-    def get_channel(self, cid):
+    def get_channel(self, cid):   # like discord.py: never a thread
         return self.chans.get(cid)
+
+    def get_channel_or_thread(self, cid):
+        return self.chans.get(cid) or self.threads.get(cid)
+
+    def get_member(self, uid):
+        return self.members.get(uid)
 
 
 class Message:
     def __init__(self, guild, channel, mid, text, author=None):
-        self.guild, self.channel, self.id, self.content = guild, guild.get_channel(channel), mid, text
+        self.guild, self.channel, self.id, self.content = guild, guild.get_channel_or_thread(channel), mid, text
         self.author = author or Author()
         self.attachments, self.jump_url = [], "https://discord.com/channels/1/2/3"
 
@@ -115,3 +127,49 @@ async def test_deleted_and_edited_messages_go_to_the_private_log_but_not_pochis_
     assert len(gd.logger.private_lines) == 1
     await gd.on_edit(Message(g, 100, 9, "before"), Message(g, 100, 9, "after"))
     assert "before" in gd.logger.private_lines[-1] and "after" in gd.logger.private_lines[-1]
+
+
+SCAM = "https://dlscord-gift.com/x"
+
+
+async def test_a_scam_inside_a_thread_is_deleted():
+    g, gd = Guild(), guard()
+    assert await gd.on_message(Message(g, 200, 1, SCAM))
+    assert g.threads[200].deleted == [1] and "1 message(s) deleted" in gd.logger.private_lines[-1]
+
+
+async def test_the_log_says_when_a_scam_couldnt_be_deleted():
+    g, gd = Guild(), guard()
+    g.chans[100].locked = True
+    assert await gd.on_message(Message(g, 100, 1, SCAM))
+    line = gd.logger.private_lines[-1]
+    assert "0 message(s) deleted" in line and "couldn't delete 1" in line and "Manage Messages" in line
+    assert gd.corner.put_calls   # still off to the corner
+
+
+async def test_editing_a_scam_into_a_message_is_caught():
+    g, gd = Guild(), guard()
+    await gd.on_edit(Message(g, 100, 9, "hi"), Message(g, 100, 9, SCAM))
+    assert g.chans[100].deleted == [9] and gd.corner.put_calls == [(5, None, COMPROMISED)]
+
+
+async def test_a_mod_editing_in_a_link_is_left_alone():
+    g, gd, mod = Guild(), guard(), Author(mod=True)
+    await gd.on_edit(Message(g, 100, 9, "hi", mod), Message(g, 100, 9, SCAM, mod))
+    assert g.chans[100].deleted == [] and gd.corner.put_calls == []
+
+
+@pytest.mark.parametrize("author,gone", [(Author(), [9]), (Author(mod=True), [])])
+async def test_editing_a_scam_into_a_message_she_forgot_is_caught_too(author, gone):
+    """Sent before a restart: Discord only says which message, so she looks up the message and its author."""
+    g, gd = Guild(), guard()
+    g.members[5] = author
+    g.chans[100].messages[9] = Message(g, 100, 9, SCAM, type("User", (), {"id": 5, "bot": False})())
+    await gd.on_forgotten_edit(g, 100, 9, SCAM)
+    assert g.chans[100].deleted == gone
+
+
+async def test_a_normal_edit_of_a_forgotten_message_isnt_looked_up():
+    g, gd = Guild(), guard()
+    await gd.on_forgotten_edit(g, 100, 9, "fixed a typo")   # looking it up would fail: she doesn't have it
+    assert gd.logger.private_lines == []

@@ -108,3 +108,20 @@ async def test_discord_reconnects_with_the_saved_token(tmp_path):
     assert await f.reconnect() is True and used == ["saved-token"]
     f.store.forget()
     assert await f.reconnect() is False
+
+
+async def test_an_edit_of_a_message_from_before_a_restart_reaches_the_scam_guard(tmp_path):
+    from pochi_discord.client import _Client
+    seen = []
+
+    class Guard:
+        async def on_forgotten_edit(self, *args):
+            seen.append(args)
+    f = front(tmp_path, [])
+    f.guard = Guard()
+    client = _Client(f)
+    client.get_guild = lambda gid: f"server {gid}"
+    edit = {"guild_id": 1, "channel_id": 2, "message_id": 3, "data": {"content": "new text"}}
+    await client.on_raw_message_edit(type("P", (), {**edit, "cached_message": None})())
+    await client.on_raw_message_edit(type("P", (), {**edit, "cached_message": object()})())   # on_message_edit has it
+    assert seen == [("server 1", 2, 3, "new text")]

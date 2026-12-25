@@ -21,8 +21,13 @@ _LOOKALIKE = str.maketrans({"0": "o", "1": "i", "l": "i", "|": "i", "!": "i", "3
                             "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "ѕ": "s", "і": "i", "ј": "j",
                             "ԁ": "d", "ɡ": "g", "ⅰ": "i"})
 _BAIT = re.compile(r"free\s*nitro|nitro\s*(?:for\s*)?free|\bnitro\s*gift|gift(?:ing)?\s*nitro|steam\s*gift|"
-                   r"\$\s*\d+\s*(?:steam|gift)|\d+\s*\$\s*(?:steam|gift)|airdrop|claim\s*your\s*(?:nitro|gift)",
+                   r"\$\s*\d+\s*(?:steam|gift)|\d+\s*\$\s*(?:steam|gift)|claim\s*your\s*(?:nitro|gift)|"
+                   r"(?:free|claim|crypto|tokens?|nfts?|coins?)\b.{0,20}\bairdrop|"
+                   r"\bairdrop\b.{0,20}\b(?:claim|crypto|tokens?|nfts?|coins?)",
                    re.I)
+# Where people really share things: chatting about nitro next to one of these isn't bait.
+WELL_KNOWN = ("youtube.com", "youtu.be", "tiktok.com", "instagram.com", "x.com", "twitter.com", "reddit.com",
+              "twitch.tv", "kick.com", "imgur.com", "tenor.com", "giphy.com", "spotify.com", "wikipedia.org")
 SPAM_WINDOW_S = 60
 SPAM_CHANNELS = 3
 KEEP_S = 600
@@ -38,8 +43,8 @@ def _host(url: str) -> str:
     return host
 
 
-def _official(host: str) -> bool:
-    return any(host == d or host.endswith("." + d) for d in OFFICIAL)
+def _under(host: str, domains: tuple[str, ...]) -> bool:
+    return any(host == d or host.endswith("." + d) for d in domains)
 
 
 def _name(host: str) -> str:
@@ -55,7 +60,7 @@ def _plain(text: str) -> str:
     return re.sub(r"[^a-z]", "", text)
 
 
-SAFE = ("discord.me",)   # well-known sites named exactly like the brand
+SAFE = ("discord.me", "discord.food", "discard.com")   # real sites named like the brand, or one letter off
 _SCAM_WORDS = ("gift", "nitro", "free", "promo", "claim", "airdrop", "drop", "reward", "giveaway", "trade", "bonus")
 
 
@@ -77,7 +82,7 @@ def _typo(a: str, b: str) -> bool:
 
 
 def fake_site(host: str) -> bool:
-    if not host or _official(host) or any(host == d or host.endswith("." + d) for d in SAFE):
+    if not host or _under(host, OFFICIAL + SAFE):
         return False
     raw = re.sub(r"[^a-z]", "", unicodedata.normalize("NFKC", _name(host)).lower())
     name = _plain(_name(host))
@@ -103,7 +108,7 @@ def check(text: str) -> str | None:
     for host in hosts:
         if fake_site(host):
             return f"fake site {defang(host)}"
-    if _BAIT.search(text) and any(not _official(h) for h in hosts):
+    if _BAIT.search(text) and any(not _under(h, OFFICIAL + SAFE + WELL_KNOWN) for h in hosts):
         return "scam bait with a link"
     return None
 

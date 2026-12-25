@@ -20,9 +20,10 @@ The boss is not a programmer: he tests on Discord from his phone and reports bac
 - **No real data, ever.** No real Discord IDs, server or channel names, usernames, invite links or tokens in
   code, tests, docs or commits. Tests use made-up servers, people and links.
 - **The token is secret.** Kept in `~/.local/share/pochi-discord/secrets/discord.json` (file `600`, folder
-  `700`, `token.py`), saved with `python -m pochi_discord token` (asked privately, never echoed). The `Redact`
-  log filter (`app.py`) keeps it out of the log. Never print it, never put it in a message.
-- **No links or user IDs in the log.** Log lines are plain ASCII.
+  `700`, `token.py`), saved with `python -m pochi_discord token` (asked privately, never echoed). Never
+  print it, never put it in a message.
+- **No token, links or IDs in the log.** `PrivateFormatter` (`app.py`) hides them in every line, discord.py's and
+  error details included. Log lines are plain ASCII.
 - **Public mod logs never name the moderator** (`tests/test_modlog.py`). The private log has the details.
 - **Never download media.** She only reads a page to find a working preview (`fixers.py`, `probe.py`).
 - **Never open home or private network addresses** (`web.ensure_public`).
@@ -59,7 +60,7 @@ building something non-trivial.
 |---|---|
 | `app.py` | Paths, startup, wiring (`build()`), `token` command, restart exit code 75 |
 | `client.py` | `DiscordFront` and the discord.py client: intents, reconnects, slash command registration, DMs |
-| `boss.py` / `boss_glue.py` | 👑 `/update` `/status` `/restart`: only the bot's owner (or its team), replies private |
+| `boss.py` / `boss_glue.py` | 👑 `/update` `/status` `/restart` `/invite`: only the bot's owner (or its team), replies private |
 | `watcher.py`, `fixers.py`, `probe.py` | 🔗 link preview fixer: which links, the fixed address, checking it works first |
 | `giveaways.py` / `giveaway_glue.py` | 🎉 giveaways (fair draw, rules, rerolls, survive restarts) |
 | `corner.py` / `corner_glue.py` | 🦆 the corner: time-out in a private animal thread, roles saved and given back |

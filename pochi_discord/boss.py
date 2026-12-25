@@ -1,5 +1,6 @@
-"""👑 The boss runs Pochi from Discord: /update, /status and /restart answer only the bot's owner (the person who
-made it on Discord's developer page), always privately. Pochi's alerts (a missing switch, a raid) arrive as DMs."""
+"""👑 The boss runs Pochi from Discord: /update, /status, /restart and /invite answer only the bot's owner (the person
+who made it on Discord's developer page), always privately. Pochi's alerts (a missing switch, a raid) arrive as
+DMs."""
 from __future__ import annotations
 
 import logging
@@ -68,6 +69,16 @@ class Boss:
         text = (f"💕 Pochi {self.version}: {self.front.status()}.\n"
                 f"⏱️ Up for {uptime(self.clock() - self.started_at)}.")
         await interaction.response.send_message(text, ephemeral=True)
+
+    async def invite(self, interaction, link: str) -> None:
+        if not self._is_boss(interaction):
+            await interaction.response.send_message(NOT_BOSS, ephemeral=True)
+            return
+        await interaction.response.send_message(
+            f"💌 **[Tap here to add me to a server]({link})**\n"
+            "1. Pick the server (you need **Manage Server** there), leave everything ticked and tap **Authorize**.\n"
+            "2. In that server: Server Settings → Roles, and drag my role above the people I should look after.\n"
+            "3. Run /cornersetup and /modlog private there.", ephemeral=True)
 
     async def restart_cmd(self, interaction) -> None:
         if not self._is_boss(interaction):
