@@ -100,9 +100,9 @@ class Response:
 
 
 class Interaction:
-    def __init__(self, channel=None):
-        self.user = type("U", (), {"id": 9})()
-        self.guild = type("G", (), {"id": 1, "name": "Cool Server", "me": Member(2, pos=50)})()
+    def __init__(self, channel=None, mod_pos=20):
+        self.user = Member(9, pos=mod_pos)
+        self.guild = type("G", (), {"id": 1, "name": "Cool Server", "me": Member(2, pos=50), "owner_id": 99})()
         self.channel, self.response, self.followup = channel, Response(), Followup()
 
 
@@ -158,3 +158,21 @@ async def test_purge_deletes_only_their_last_messages_and_keeps_the_delete_log_q
 def test_commands():
     names = {c.name for c in mod_commands(mod())}
     assert names == {"kick", "ban", "timeout", "untimeout", "warn", "warnings", "purge"}
+
+
+@pytest.mark.parametrize("act", [lambda m, i, who: m.kick(i, who, "drama"), lambda m, i, who: m.ban(i, who, "drama", 0),
+                                 lambda m, i, who: m.timeout(i, who, "1h", "drama"),
+                                 lambda m, i, who: m.warn(i, who, "drama"), lambda m, i, who: m.untimeout(i, who)])
+@pytest.mark.parametrize("their_pos", [20, 30])
+async def test_a_mod_cant_act_on_someone_of_the_same_or_a_higher_rank(act, their_pos):
+    m, i, target = mod(), Interaction(mod_pos=20), Member(5, pos=their_pos)
+    await act(m, i, target)
+    assert target.events == [] and m.logger.actions == []
+    assert "yours or higher" in i.followup.sent[-1]
+
+
+async def test_the_server_owner_can_act_on_anyone_below_pochi():
+    m, i, target = mod(), Interaction(mod_pos=1), Member(5, pos=30)
+    i.guild.owner_id = i.user.id
+    await m.kick(i, target, "drama")
+    assert target.events[-1] == ("kick", "drama")

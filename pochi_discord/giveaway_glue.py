@@ -17,6 +17,7 @@ from .giveaways import (EMOJI, Entrant, Giveaway, GiveawayStore, announce_text, 
 log = logging.getLogger(__name__)
 
 CHECK_EVERY_S = 15
+RETRY_S = 600   # a giveaway she can't reach (no access to its channel): try again every 10 minutes
 NO_PINGS = discord.AllowedMentions.none()
 WINNER_PINGS = discord.AllowedMentions(users=True, roles=False, everyone=False, replied_user=False)
 
@@ -27,19 +28,34 @@ class Giveaways:
         self.rng = rng or random.SystemRandom()   # a fair draw: not predictable
         self.client: discord.Client | None = None
         self._lock = asyncio.Lock()
+        self._retry_at: dict[str, float] = {}   # giveaways she couldn't draw, and when to try again
 
     # ---- the timer ----------------------------------------------------------------------------------
     async def loop(self) -> None:
         while True:
             try:
-                for g in await self.store.due(self.clock()):
-                    await self.draw(g)
-                await self.store.tidy(self.clock())
+                await self.check_due()
             except asyncio.CancelledError:
                 raise
             except Exception:
                 log.exception("Discord: giveaway check failed")
             await asyncio.sleep(CHECK_EVERY_S)
+
+    async def check_due(self) -> None:
+        """Draw what's due. One that fails never holds up the others."""
+        now = self.clock()
+        for g in await self.store.due(now):
+            if now < self._retry_at.get(g.id, 0):
+                continue
+            try:
+                await self.draw(g)
+                self._retry_at.pop(g.id, None)
+            except Exception as e:
+                if g.id not in self._retry_at:   # said once, not every time
+                    log.warning("Discord: couldn't draw a giveaway (%s). Can I still see its channel? "
+                                "Trying every %d min", type(e).__name__, RETRY_S // 60)
+                self._retry_at[g.id] = now + RETRY_S
+        await self.store.tidy(now)
 
     # ---- the draw -----------------------------------------------------------------------------------
     async def _message(self, g: Giveaway):

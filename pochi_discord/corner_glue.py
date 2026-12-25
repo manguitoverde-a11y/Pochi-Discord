@@ -14,11 +14,14 @@ from discord import app_commands
 from .corner import (CHANNEL, COMPROMISED, ROLE, CornerStore, GuildCorner, Spot, case_text, channel_note, pick_animal,
                      release_text, thread_name, why_not)
 
+from .moderation import outranked
 from .modlog import Action
 
 log = logging.getLogger(__name__)
 
 REASON = "Pochi corner"
+MISSING = ("I'm missing a permission (Manage Roles, Manage Channels or Manage Threads), or my role isn't above "
+           "theirs.")
 NO_PINGS = discord.AllowedMentions.none()
 WEEK_MIN = 10080   # threads auto-archive after a week of quiet; Pochi reopens them when needed
 
@@ -126,14 +129,16 @@ class Corner:
 
     # ---- in and out (for commands and for Pochi herself) ---------------------------------------------
     async def put(self, guild: discord.Guild, member: discord.Member, reason: str, mod_id: int | None,
-                  note: str | None = None):
+                  note: str | None = None, above_you: bool = False):
         """Send someone to the corner. Returns (problem, spot, thread): problem is None when it worked.
-        mod_id None: Pochi did it on her own (scam guard, third warning). note: an extra line in their thread."""
+        mod_id None: Pochi did it on her own (scam guard, third warning). note: an extra line in their thread.
+        above_you: the moderator who asked isn't above them."""
         async with self._lock:
             gc = await self.store.get(guild.id)
             problem = why_not(is_self=member.id == mod_id, is_bot=member.bot,
                               is_admin=member.guild_permissions.administrator,
-                              above_me=member.top_role >= guild.me.top_role, already=member.id in gc.saved_roles)
+                              above_me=member.top_role >= guild.me.top_role, already=member.id in gc.saved_roles,
+                              above_you=above_you)
             if problem:
                 return problem, None, None
             spot = gc.spots.get(member.id)
@@ -142,18 +147,30 @@ class Corner:
             try:
                 role, channel = await self.ensure(guild, gc)
                 thread = await self._thread(guild, channel, spot)
-                keep = [r for r in member.roles if r.managed]   # bot/booster roles can't be taken away
-                gc.saved_roles[member.id] = [r.id for r in member.roles
-                                             if not r.is_default() and not r.managed and r != role]
-                spot.cases += 1
-                await self.store.save(guild.id, gc)   # saved before their roles change
+            except discord.HTTPException as e:
+                await self.store.save(guild.id, gc)   # what she did manage to make is used next time
+                if isinstance(e, discord.Forbidden):
+                    return MISSING, None, None
+                return "Discord had a hiccup, so they weren't sent. Try again in a minute.", None, None
+            keep = [r for r in member.roles if r.managed]   # bot/booster roles can't be taken away
+            gc.saved_roles[member.id] = [r.id for r in member.roles
+                                         if not r.is_default() and not r.managed and r != role]
+            spot.cases += 1
+            await self.store.save(guild.id, gc)   # saved before their roles change
+            try:
                 await member.edit(roles=keep + [role], reason=REASON)
-                await thread.add_user(member)
-            except discord.Forbidden:
+            except (discord.Forbidden, discord.NotFound) as e:   # refused, or they just left: nothing changed
                 gc.saved_roles.pop(member.id, None)
                 await self.store.save(guild.id, gc)
-                return ("I'm missing a permission (Manage Roles, Manage Channels or Manage Threads), or my role "
-                        "isn't above theirs."), None, None
+                gone = isinstance(e, discord.NotFound)
+                return "They're not in the server any more." if gone else MISSING, None, None
+            except discord.HTTPException:   # their roles may have changed already: never drop the saved ones
+                return "Discord had a hiccup. Use /release on them first, then try again.", None, None
+            extra = None
+            try:   # from here on they're in the corner, whatever happens with the thread
+                await thread.add_user(member)
+            except discord.HTTPException:
+                extra = "I couldn't add them to their thread"
             text = case_text(member.id, spot, reason, when=self.clock())
             if note:
                 text += f"\n\n{note}"
@@ -163,7 +180,7 @@ class Corner:
         log.info("Discord: someone was sent to the corner")
         if self.logger is not None:
             await self.logger.action(guild, Action("scam" if note == COMPROMISED else "corner", member.id, reason,
-                                                   mod_id=mod_id))
+                                                   mod_id=mod_id, extra=extra))
         return None, spot, thread
 
     async def let_out(self, guild: discord.Guild, member: discord.Member, mod_id: int | None) -> str | None:
@@ -217,7 +234,8 @@ class Corner:
     # ---- the commands -------------------------------------------------------------------------------
     async def send(self, interaction: discord.Interaction, member: discord.Member, reason: str) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
-        problem, spot, thread = await self.put(interaction.guild, member, reason, interaction.user.id)
+        problem, spot, thread = await self.put(interaction.guild, member, reason, interaction.user.id,
+                                               above_you=outranked(interaction.user, member, interaction.guild))
         if problem:
             await interaction.followup.send(problem, ephemeral=True)
             return

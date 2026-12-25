@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 import re
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,15 +52,19 @@ async def self_update(runner, repo: Path, python: Path, timeout: float = 600) ->
             log_out = (await git("log", "--format=%h %s", f"{old}..{new}")).stdout
             commits = [line.split(" ", 1)[1] if " " in line else line for line in log_out.splitlines() if line]
             changed = (await git("diff", "--name-only", old, new)).stdout.split()
+            if "requirements.txt" in changed:   # packages first: if they fail, the old code stays as it was
+                wanted = await git("show", f"{new}:requirements.txt")
+                with tempfile.TemporaryDirectory() as tmp:
+                    reqs = Path(tmp) / "requirements.txt"
+                    reqs.write_text(wanted.stdout)
+                    pip = await runner.run([str(python), "-m", "pip", "install", "--quiet", "-r", str(reqs)],
+                                           timeout=timeout, stage="update", cwd=repo)
+                if wanted.returncode != 0 or pip.returncode != 0:
+                    return UpdateResult(False, "The new version's packages didn't install, so I stayed on the "
+                                               "version I had. Try /update again in a few minutes.")
             if (await git("merge", "--ff-only", new)).returncode != 0:
                 return UpdateResult(False, "GitHub's version can't be applied cleanly (fast-forward failed).")
             log.info("Updated code: %d new change(s)", len(commits))
-            if "requirements.txt" in changed:
-                pip = await runner.run([str(python), "-m", "pip", "install", "--quiet", "-r", "requirements.txt"],
-                                       timeout=timeout, stage="update", cwd=repo)
-                if pip.returncode != 0:
-                    return UpdateResult(False, "New code is in, but installing its packages failed. "
-                                               "Run /update again or check the logs.", commits)
         tools = await runner.run([str(python), "-m", "pip", "install", "--upgrade", *TOOLS],
                                  timeout=timeout, stage="update", cwd=repo)
         updated = tools.returncode == 0 and "Successfully installed" in tools.stdout

@@ -112,7 +112,7 @@ class Member:
 
 class Guild:
     def __init__(self):
-        self.id, self.n = 1, 100
+        self.id, self.n, self.owner_id = 1, 100, 99
         self.default_role = Role(1, 0, default=True)
         self.roles = {1: self.default_role}
         self.chans, self.threads = {}, {}
@@ -175,8 +175,8 @@ class Followup:
 
 
 class Interaction:
-    def __init__(self, guild, user_id=9):
-        self.guild, self.user = guild, type("U", (), {"id": user_id})()
+    def __init__(self, guild, user_id=9, mod_pos=40):
+        self.guild, self.user = guild, Member(guild, user_id, [guild.default_role, guild.role(mod_pos)])
         self.response, self.followup = Response(), Followup()
 
 
@@ -254,3 +254,70 @@ async def test_admins_and_people_above_her_cant_be_sent():
 def test_commands():
     names = {cmd.name for cmd in corner_commands(corner())}
     assert names == {"cornersetup", "corner", "release", "cornermods"}
+
+
+def refused(kind, status):
+    return kind(type("R", (), {"status": status, "reason": "x"})(), "no")
+
+
+async def test_a_mod_cant_send_someone_of_a_higher_rank():
+    g, m, vip, booster = server()
+    c, i = corner(), Interaction(g, mod_pos=8)   # vip is 10
+    await c.send(i, m, "spamming links")
+    assert "yours or higher" in i.followup.sent[-1] and vip in m.roles
+
+
+async def test_their_roles_survive_when_discord_refuses_the_thread(monkeypatch):
+    g, m, vip, booster = server()
+
+    async def no(self, member):
+        raise refused(discord.Forbidden, 403)
+    monkeypatch.setattr(Thread, "add_user", no)
+    c = corner()
+    await c.send(Interaction(g), m, "spamming links")
+    assert vip not in m.roles and (await c.store.get(1)).saved_roles[7] == [vip.id]   # in the corner, roles kept safe
+    await c.release(Interaction(g), m)
+    assert vip in m.roles
+
+
+async def test_when_discord_refuses_the_role_change_they_are_not_in_the_corner():
+    g, m, vip, booster = server()
+
+    async def no(roles, reason=None):
+        raise refused(discord.Forbidden, 403)
+    m.edit = no
+    c, i = corner(), Interaction(g)
+    await c.send(i, m, "spamming links")
+    assert "missing a permission" in i.followup.sent[-1] and (await c.store.get(1)).saved_roles == {}
+
+
+async def test_a_discord_hiccup_during_the_role_change_keeps_the_saved_roles():
+    """Discord may have changed the roles before failing: the backup stays, and /release puts them back."""
+    g, m, vip, booster = server()
+    real = m.edit
+
+    async def half(roles, reason=None):
+        await real(roles)
+        raise refused(discord.DiscordServerError, 500)
+    m.edit = half
+    c, i = corner(), Interaction(g)
+    await c.send(i, m, "spamming links")
+    assert "/release" in i.followup.sent[-1] and (await c.store.get(1)).saved_roles[7] == [vip.id]
+    m.edit = real
+    await c.release(Interaction(g), m)
+    assert vip in m.roles
+
+
+async def test_a_half_finished_setup_doesnt_make_a_second_role_next_time():
+    g, m, vip, booster = server()
+    real = g.create_text_channel
+
+    async def no(*a, **kw):
+        raise refused(discord.Forbidden, 403)
+    g.create_text_channel = no
+    c = corner()
+    await c.send(Interaction(g), m, "spamming links")
+    g.create_text_channel = real
+    first = (await c.store.get(1)).role
+    await c.send(Interaction(g), m, "spamming links")
+    assert first is not None and (await c.store.get(1)).role == first

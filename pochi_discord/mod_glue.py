@@ -11,7 +11,7 @@ import discord
 from discord import app_commands
 
 from .modlog import Action
-from .moderation import WARNINGS_FOR_CORNER, WarnStore, dm_text, timeout_seconds, why_not_act
+from .moderation import OUTRANKED, WARNINGS_FOR_CORNER, WarnStore, dm_text, outranked, timeout_seconds, why_not_act
 
 log = logging.getLogger(__name__)
 NO_PINGS = discord.AllowedMentions.none()
@@ -25,7 +25,8 @@ class Moderation:
     def _problem(self, interaction: discord.Interaction, member: discord.Member) -> str | None:
         return why_not_act(is_self=member.id == interaction.user.id, is_bot=member.bot,
                            is_admin=member.guild_permissions.administrator,
-                           above_me=member.top_role >= interaction.guild.me.top_role)
+                           above_me=member.top_role >= interaction.guild.me.top_role,
+                           above_you=outranked(interaction.user, member, interaction.guild))
 
     async def _dm(self, member: discord.Member, text: str) -> bool:
         try:
@@ -86,6 +87,8 @@ class Moderation:
 
     async def untimeout(self, interaction, member) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
+        if outranked(interaction.user, member, interaction.guild):
+            return await self._done(interaction, OUTRANKED)
         try:
             await member.timeout(None, reason="Pochi: timeout lifted")
         except discord.Forbidden:

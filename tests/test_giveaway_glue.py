@@ -131,3 +131,31 @@ def test_the_commands_are_one_group_for_admins_until_roles_are_allowed():
     group = giveaway_commands(Giveaways(GiveawayStore(Db())))
     assert group.name == "giveaway" and {c.name for c in group.commands} == {"start", "end", "reroll", "cancel"}
     assert group.default_permissions.manage_guild and group.guild_only
+
+
+async def test_a_giveaway_she_cant_reach_doesnt_block_the_others_and_is_tried_again_later(caplog):
+    now = [NOW]
+    gw, channel, good = setup([User(12)], [])
+    gw.clock = lambda: now[0]
+    lost = Giveaway(id="lost", guild_id=1, channel_id=66, message_id=3, host_id=10, prize="Gone", winners=1, ends_at=NOW)
+    tries = []
+
+    class Locked(Client):
+        def get_channel(self, cid):
+            return None if cid == 66 else self.channel
+
+        async def fetch_channel(self, cid):
+            tries.append(cid)
+            raise discord.Forbidden(type("R", (), {"status": 403, "reason": "x"})(), "Missing Access")
+    gw.client = Locked(channel)
+    await gw.store.save(lost)   # first in line
+    await gw.store.save(good)
+    await gw.check_due()
+    assert (await gw.store.get("g1")).status == "ended"
+    await gw.check_due()
+    assert tries == [66]                                   # not hammering Discord every few seconds
+    now[0] += 601
+    await gw.check_due()
+    assert tries == [66, 66]
+    assert (await gw.store.get("lost")).status == "running"   # drawn as soon as she has access again
+    assert len([r for r in caplog.records if "couldn't draw" in r.getMessage()]) == 1

@@ -15,7 +15,15 @@ def timeout_seconds(text: str) -> int | None:
     return seconds if seconds is not None and seconds <= MAX_TIMEOUT_S else None
 
 
-def why_not_act(*, is_self: bool, is_bot: bool, is_admin: bool, above_me: bool) -> str | None:
+OUTRANKED = "Their role is the same as yours or higher, so you can't."
+
+
+def outranked(mod, member, guild) -> bool:
+    """Discord's own rule: moderators act only on people below them. The server's owner is above everyone."""
+    return mod.id != guild.owner_id and member.top_role >= mod.top_role
+
+
+def why_not_act(*, is_self: bool, is_bot: bool, is_admin: bool, above_me: bool, above_you: bool = False) -> str | None:
     if is_self:
         return "You can't do that to yourself."
     if is_bot:
@@ -24,6 +32,8 @@ def why_not_act(*, is_self: bool, is_bot: bool, is_admin: bool, above_me: bool) 
         return "Not on admins."
     if above_me:
         return "Their role is above mine, so I can't. Move my role higher first."
+    if above_you:
+        return OUTRANKED
     return None
 
 

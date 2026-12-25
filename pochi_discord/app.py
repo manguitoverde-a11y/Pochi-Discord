@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import getpass
 import logging
+import re
 import signal
 import subprocess
 import sys
@@ -49,27 +50,26 @@ class Paths:
         return self.home / ".local/share/pochi/secrets/discord.json"
 
 
-class Redact(logging.Filter):
-    """The token never reaches the log, whatever prints it."""
+class PrivateFormatter(logging.Formatter):
+    """The token, links and Discord IDs never reach the log, whatever prints them (discord.py and error details
+    included)."""
+    LINK = re.compile(r"\b(?:https?|wss?)://\S+", re.I)
+    ID = re.compile(r"\b\d{15,20}\b")
 
-    def __init__(self, token):
-        super().__init__()
+    def __init__(self, token: str | None):
+        super().__init__("%(levelname)s %(message)s")
         self.token = token
 
-    def filter(self, record: logging.LogRecord) -> bool:
-        secret = self.token()
-        if secret:
-            text = record.getMessage()
-            if secret in text:
-                record.msg, record.args = text.replace(secret, "[token]"), ()
-        return True
+    def format(self, record: logging.LogRecord) -> str:
+        text = super().format(record)
+        if self.token:
+            text = text.replace(self.token, "[token]")
+        return self.ID.sub("[id]", self.LINK.sub("[link]", text))
 
 
 def setup_logging(token: DiscordToken) -> None:
     handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
-    secret = token.get()   # read once: a new token means a restart anyway
-    handler.addFilter(Redact(lambda: secret))
+    handler.setFormatter(PrivateFormatter(token.get()))   # read once: a new token means a restart anyway
     logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
 
 
