@@ -31,7 +31,7 @@ CORNERED = dict(view_channel=True, read_message_history=True, send_messages=Fals
                 add_reactions=False)
 MOD = dict(view_channel=True, read_message_history=True, send_messages=True, send_messages_in_threads=True,
            manage_threads=True, manage_messages=True)
-POCHI = dict(MOD, create_private_threads=True, manage_channels=True, manage_permissions=True)
+POCHI = dict(MOD, create_private_threads=True, manage_channels=True)   # not Manage Permissions: only admins may set it
 
 
 class Corner:

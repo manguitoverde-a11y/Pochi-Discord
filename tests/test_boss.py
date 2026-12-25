@@ -119,3 +119,22 @@ async def test_alerts_before_she_knows_her_owner_are_kept_for_later():
     assert dms == []
     await b.set_owners({OWNER})
     assert dms == [(OWNER, "⚠️ early")]
+
+
+LINK = "https://discord.example/invite-pochi"
+
+
+async def test_the_owner_gets_an_invite_link_privately_with_what_to_do_next():
+    b, _ = boss()
+    i = Interaction(OWNER)
+    await b.invite(i, LINK)
+    kind, text, private = i.log[0]
+    assert private and f"({LINK})" in text and "Authorize" in text
+    assert "Manage Server" in text and "drag my role" in text and "/cornersetup" in text
+
+
+async def test_nobody_else_gets_the_invite_link():
+    b, _ = boss()
+    i = Interaction(FRIEND)
+    await b.invite(i, LINK)
+    assert LINK not in i.log[0][1] and i.log[0][2]

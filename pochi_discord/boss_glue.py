@@ -5,6 +5,18 @@ import discord
 from discord import app_commands
 
 ADMINS = discord.Permissions(administrator=True)
+# What she needs, and nothing more. Discord only lets her give #the-corner permissions that she has herself.
+INVITE = discord.Permissions(
+    view_channel=True, send_messages=True, send_messages_in_threads=True, read_message_history=True,
+    embed_links=True, add_reactions=True, mention_everyone=True,                             # links, giveaways, lives
+    create_public_threads=True, create_private_threads=True, manage_threads=True,            # the corner
+    manage_channels=True, manage_roles=True,
+    manage_messages=True, kick_members=True, ban_members=True, moderate_members=True,        # moderation
+    manage_guild=True)                                                                       # raid guard
+
+
+def invite_link(app_id: int) -> str:
+    return discord.utils.oauth_url(app_id, permissions=INVITE, scopes=("bot", "applications.commands"))
 
 
 def owners_of(app_info) -> set[int]:
@@ -32,4 +44,9 @@ def boss_commands(boss) -> list:
     async def restart(interaction: discord.Interaction) -> None:
         await boss.restart_cmd(interaction)
 
-    return [update, status, restart]
+    @app_commands.command(name="invite", description="👑 Get a link to add Pochi to another server")
+    @app_commands.default_permissions(administrator=True)
+    async def invite(interaction: discord.Interaction) -> None:
+        await boss.invite(interaction, invite_link(interaction.application_id))
+
+    return [update, status, restart, invite]

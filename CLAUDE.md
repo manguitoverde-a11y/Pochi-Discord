@@ -60,7 +60,7 @@ building something non-trivial.
 |---|---|
 | `app.py` | Paths, startup, wiring (`build()`), `token` command, restart exit code 75 |
 | `client.py` | `DiscordFront` and the discord.py client: intents, reconnects, slash command registration, DMs |
-| `boss.py` / `boss_glue.py` | 👑 `/update` `/status` `/restart`: only the bot's owner (or its team), replies private |
+| `boss.py` / `boss_glue.py` | 👑 `/update` `/status` `/restart` `/invite`: only the bot's owner (or its team), replies private |
 | `watcher.py`, `fixers.py`, `probe.py` | 🔗 link preview fixer: which links, the fixed address, checking it works first |
 | `giveaways.py` / `giveaway_glue.py` | 🎉 giveaways (fair draw, rules, rerolls, survive restarts) |
 | `corner.py` / `corner_glue.py` | 🦆 the corner: time-out in a private animal thread, roles saved and given back |
